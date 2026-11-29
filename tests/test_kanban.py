@@ -44,6 +44,7 @@ SCHEMA = {
     "FindingKey": {"type": "rich_text"},
     "TargetSlug": {"type": "rich_text"},
     "PlanSlug": {"type": "rich_text"},
+    "Repo": {"type": "rich_text"},
     "ParentCard": {"type": "relation"},
     "ChildCards": {"type": "relation"},
     "AgentSlug": {"type": "select"},
@@ -2438,3 +2439,57 @@ def test_qa_findings_rejects_a_finding_without_evidence_and_a_missing_target():
                                          findings=[FINDING])
     assert no_target["ok"] is False
     assert not [c for c in client.calls if c[0] == "POST" and c[1] == "/pages"]
+
+
+def test_create_card_writes_repo_and_summary_exposes_it():
+    board, client = _board({
+        ("GET", f"/databases/{DB_ID}"): {"properties": SCHEMA},
+        ("POST", "/pages"): {"id": "new-1", "url": "https://notion.so/new-1"},
+        ("POST", f"/databases/{DB_ID}/query"): {"results": []},
+    })
+    board.create_card(title="x", repo="aw-app-notion")
+    props = [c for c in client.calls if c[1] == "/pages"][0][2]["properties"]
+    assert props["Repo"] == {"rich_text": [{"text": {"content": "aw-app-notion"}}]}
+    page = _page(page_id="new-1")
+    page["properties"]["Repo"] = {"type": "rich_text", "rich_text": [{"plain_text": "aw-app-notion"}]}
+    assert board._summarise(page)["repo"] == "aw-app-notion"
+
+
+def test_create_card_omits_repo_when_empty_or_missing_from_schema():
+    board, client = _board({
+        ("GET", f"/databases/{DB_ID}"): {"properties": SCHEMA},
+        ("POST", "/pages"): {"id": "new-1"},
+        ("POST", f"/databases/{DB_ID}/query"): {"results": []},
+    })
+    board.create_card(title="x")
+    assert "Repo" not in [c for c in client.calls if c[1] == "/pages"][0][2]["properties"]
+    schema = {k: v for k, v in SCHEMA.items() if k != "Repo"}
+    board, client = _board({
+        ("GET", f"/databases/{DB_ID}"): {"properties": schema},
+        ("POST", "/pages"): {"id": "new-1"},
+        ("POST", f"/databases/{DB_ID}/query"): {"results": []},
+    })
+    board.create_card(title="x", repo="aw-app-notion")
+    assert "Repo" not in [c for c in client.calls if c[1] == "/pages"][0][2]["properties"]
+
+
+def test_list_cards_filters_by_repo_inside_the_query():
+    board, client = _board({("POST", f"/databases/{DB_ID}/query"): {"results": []}})
+    board.list_cards(repo="aw-app-notion")
+    query = [c for c in client.calls if c[0] == "POST"][0][2]
+    assert query["filter"] == {"property": "Repo", "rich_text": {"equals": "aw-app-notion"}}
+
+
+def test_h_create_and_h_list_plumb_repo():
+    board, client = _board({
+        ("GET", f"/databases/{DB_ID}"): {"properties": SCHEMA},
+        ("POST", "/pages"): {"id": "new-1"},
+        ("POST", f"/databases/{DB_ID}/query"): {"results": []},
+    })
+    http_handler._h_create(board, {"title": "x", "repo": "aw-app-notion"})
+    props = [c for c in client.calls if c[1] == "/pages"][0][2]["properties"]
+    assert props["Repo"] == {"rich_text": [{"text": {"content": "aw-app-notion"}}]}
+    board, client = _board({("POST", f"/databases/{DB_ID}/query"): {"results": []}})
+    http_handler._h_list(board, {"repo": "aw-app-notion"})
+    query = [c for c in client.calls if c[0] == "POST"][0][2]
+    assert query["filter"] == {"property": "Repo", "rich_text": {"equals": "aw-app-notion"}}

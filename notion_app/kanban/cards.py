@@ -208,7 +208,7 @@ class KanbanBoard:
 
     # ── read ────────────────────────────────────────────────────────────
     def list_cards(self, *, status: str = "", source: str = "", plan_slug: str = "",
-                   target_slug: str = "", limit: int = 25, order: str = "created") -> dict:
+                   target_slug: str = "", repo: str = "", limit: int = 25, order: str = "created") -> dict:
         """Query the board. ``status`` is a logical key or a raw Notion option
         name; omit it for every card regardless of status.
 
@@ -238,6 +238,8 @@ class KanbanBoard:
             filters.append({"property": "PlanSlug", "rich_text": {"equals": plan_slug}})
         if target_slug:
             filters.append({"property": "TargetSlug", "rich_text": {"equals": target_slug}})
+        if repo:
+            filters.append({"property": "Repo", "rich_text": {"equals": repo}})
         if len(filters) == 1:
             body["filter"] = filters[0]
         elif filters:
@@ -630,6 +632,7 @@ class KanbanBoard:
             "workflow_slug": val("WorkflowSlug"),
             "target_slug": val("TargetSlug"),
             "plan_slug": val("PlanSlug"),
+            "repo": val("Repo"),
             "finding_key": val("FindingKey"),
             "tags": val("Tags"),
             # ParentCard is a relation (list-typed) even though the write
@@ -958,7 +961,7 @@ class KanbanBoard:
     # ── create ──────────────────────────────────────────────────────────
     @_tracked_mutation
     def create_card(self, *, title: str, finding_key: str = "", priority: str = "Medium",
-                    agent_slug: str = "", target_slug: str = "", plan_slug: str = "",
+                    agent_slug: str = "", target_slug: str = "", plan_slug: str = "", repo: str = "",
                     input_text: str = "", check_hint: str = "", description: str = "",
                     plan: str = "", source: str = "", tags: list[str] | None = None,
                     parent_card: str = "") -> dict:
@@ -1022,6 +1025,7 @@ class KanbanBoard:
             "Source": source or "",
             "TargetSlug": target_slug or "",
             "PlanSlug": plan_slug or "",
+            "Repo": repo or "",
             "AgentSlug": agent_slug or "",
             "FindingKey": finding_key or "",
             "CheckHint": (check_hint or "")[:500],

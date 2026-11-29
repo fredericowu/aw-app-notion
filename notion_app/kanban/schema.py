@@ -52,6 +52,8 @@ MANAGED_PROPERTIES: dict[str, str] = {
     "WorkflowSlug": "rich_text",
     "TargetSlug": "rich_text",
     "PlanSlug": "rich_text",
+    # the repository a card changes, verbatim; empty on a multi-repo parent
+    "Repo": "rich_text",
     "CheckHint": "rich_text",
     "Priority": "select",
     "Tags": "multi_select",
