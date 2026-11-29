@@ -239,7 +239,16 @@ class KanbanBoard:
         if target_slug:
             filters.append({"property": "TargetSlug", "rich_text": {"equals": target_slug}})
         if repo:
-            filters.append({"property": "Repo", "rich_text": {"equals": repo}})
+            # Build the filter from the LIVE column type: a board can lack
+            # Repo (migration not run yet) or hold it as a select (schema
+            # repair never retypes), and Notion rejects a mismatched filter.
+            repo_type = self.client.database_schema(db_id).get("Repo", {}).get("type")
+            if repo_type not in ("rich_text", "select"):
+                reason = ("board has no Repo property yet" if repo_type is None
+                          else f"Repo property is type {repo_type!r}, not rich_text/select")
+                return {"count": 0, "has_more": False, "cards": [],
+                        "warning": f"repo filter not applied: {reason}"}
+            filters.append({"property": "Repo", repo_type: {"equals": repo}})
         if len(filters) == 1:
             body["filter"] = filters[0]
         elif filters:

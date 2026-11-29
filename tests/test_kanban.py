@@ -2474,7 +2474,8 @@ def test_create_card_omits_repo_when_empty_or_missing_from_schema():
 
 
 def test_list_cards_filters_by_repo_inside_the_query():
-    board, client = _board({("POST", f"/databases/{DB_ID}/query"): {"results": []}})
+    board, client = _board({("GET", f"/databases/{DB_ID}"): {"properties": SCHEMA},
+                            ("POST", f"/databases/{DB_ID}/query"): {"results": []}})
     board.list_cards(repo="aw-app-notion")
     query = [c for c in client.calls if c[0] == "POST"][0][2]
     assert query["filter"] == {"property": "Repo", "rich_text": {"equals": "aw-app-notion"}}
@@ -2489,7 +2490,26 @@ def test_h_create_and_h_list_plumb_repo():
     http_handler._h_create(board, {"title": "x", "repo": "aw-app-notion"})
     props = [c for c in client.calls if c[1] == "/pages"][0][2]["properties"]
     assert props["Repo"] == {"rich_text": [{"text": {"content": "aw-app-notion"}}]}
-    board, client = _board({("POST", f"/databases/{DB_ID}/query"): {"results": []}})
+    board, client = _board({("GET", f"/databases/{DB_ID}"): {"properties": SCHEMA},
+                            ("POST", f"/databases/{DB_ID}/query"): {"results": []}})
     http_handler._h_list(board, {"repo": "aw-app-notion"})
     query = [c for c in client.calls if c[0] == "POST"][0][2]
     assert query["filter"] == {"property": "Repo", "rich_text": {"equals": "aw-app-notion"}}
+
+
+def test_list_cards_repo_filter_follows_live_column_type():
+    schema = {**SCHEMA, "Repo": {"type": "select"}}
+    board, client = _board({("GET", f"/databases/{DB_ID}"): {"properties": schema},
+                            ("POST", f"/databases/{DB_ID}/query"): {"results": []}})
+    board.list_cards(repo="aw-app-notion")
+    query = [c for c in client.calls if c[0] == "POST"][0][2]
+    assert query["filter"] == {"property": "Repo", "select": {"equals": "aw-app-notion"}}
+
+
+def test_list_cards_repo_filter_missing_or_incompatible_column_is_explicit():
+    for schema, needle in (({k: v for k, v in SCHEMA.items() if k != "Repo"}, "no Repo property"),
+                           ({**SCHEMA, "Repo": {"type": "number"}}, "number")):
+        board, client = _board({("GET", f"/databases/{DB_ID}"): {"properties": schema}})
+        out = board.list_cards(repo="aw-app-notion")
+        assert out["cards"] == [] and needle in out["warning"]
+        assert not [c for c in client.calls if c[0] == "POST"]
