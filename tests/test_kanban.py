@@ -707,12 +707,15 @@ def test_reping_one_batched_send_for_n_due_cards_not_n_sends(monkeypatch):
         ("POST", f"/databases/{DB_ID}/query"): {"results": pages, "has_more": False},
     })
     sent: list = []
+    bodies: list = []
     monkeypatch.setattr(cards_mod.apmt, "send_sysadmin_report",
-                        lambda title, text: (sent.append(title), {"ok": True, "sent": 1})[1])
+                        lambda title, text: (sent.append(title), bodies.append(text),
+                                             {"ok": True, "sent": 1})[1])
 
     result = board.list_cards_need_attention(limit=25, reping=True)
     assert len(sent) == 1
     assert sent[0] == "⏰ 5 card(s) still waiting on you"
+    assert "starting with `Answer:`" in bodies[0]
     assert result["reping"]["pinged"] == 5
 
 
