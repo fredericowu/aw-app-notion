@@ -710,7 +710,7 @@ def test_reping_one_batched_send_for_n_due_cards_not_n_sends(monkeypatch):
     bodies: list = []
     monkeypatch.setattr(cards_mod.apmt, "send_sysadmin_report",
                         lambda title, text: (sent.append(title), bodies.append(text),
-                                             {"ok": True, "sent": 1})[1])
+                                             {"ok": True, "sent": 1})[2])
 
     result = board.list_cards_need_attention(limit=25, reping=True)
     assert len(sent) == 1
