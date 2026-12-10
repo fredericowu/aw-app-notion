@@ -570,8 +570,11 @@ class KanbanBoard:
 
         try:
             sent = apmt.send_sysadmin_report(
-                title, "\n".join(lines) + "\n\nTo answer, comment on the card starting with "
-                "`Answer:`. Any other comment is only a note and does not unblock the agent.")
+                title, "\n".join(lines) + "\n\nTo answer, send /pending to this bot and select the card. If you received a "
+                "separate Telegram question link, you can use it too. "
+                "A card comment starting with `Answer:` also answers it, but only when a person "
+                "(not an integration) writes it on a board connected with its own Notion token; "
+                "any other comment is only a note and does not unblock the agent.")
         except apmt.ApmtNotConfigured as exc:
             return ({"due": len(due), "pinged": 0, "send_ok": False, "write_failed": [],
                      "skipped": str(exc), **extra}, [])

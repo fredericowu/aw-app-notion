@@ -715,7 +715,10 @@ def test_reping_one_batched_send_for_n_due_cards_not_n_sends(monkeypatch):
     result = board.list_cards_need_attention(limit=25, reping=True)
     assert len(sent) == 1
     assert sent[0] == "⏰ 5 card(s) still waiting on you"
-    assert "starting with `Answer:`" in bodies[0]
+    assert "send /pending to this bot and select the card" in bodies[0]
+    assert "If you received a separate Telegram question link" in bodies[0]
+    assert "starting with `Answer:` also answers it" in bodies[0]
+    assert "not an integration" in bodies[0]
     assert result["reping"]["pinged"] == 5
 
 
