@@ -569,7 +569,9 @@ class KanbanBoard:
         title = f"⏰ {len(batch)} card(s) still waiting on you"
 
         try:
-            sent = apmt.send_sysadmin_report(title, "\n".join(lines))
+            sent = apmt.send_sysadmin_report(
+                title, "\n".join(lines) + "\n\nTo answer, comment on the card starting with "
+                "`Answer:`. Any other comment is only a note and does not unblock the agent.")
         except apmt.ApmtNotConfigured as exc:
             return ({"due": len(due), "pinged": 0, "send_ok": False, "write_failed": [],
                      "skipped": str(exc), **extra}, [])
