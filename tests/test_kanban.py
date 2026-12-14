@@ -2554,13 +2554,15 @@ def test_move_to_need_human_notifies_with_page_and_run_id_only(monkeypatch):
     assert sent == [("page-1", "run-abc")]
 
 
-def test_move_to_other_statuses_does_not_notify(monkeypatch):
+def test_move_to_other_statuses_notifies_too(monkeypatch):
+    """Card 4365bf3b slice 4: every move carries the hint so AP-MT can release a
+    stale escalation when the card leaves Need Human."""
     sent, threads = _capture_notify(monkeypatch)
     board, _ = _board({("GET", f"/databases/{DB_ID}"): {"properties": SCHEMA}})
     for status in ("in_progress", "done", "ready"):
         assert board.move_card("page-1", status)["ok"] is True
     _join(threads)
-    assert sent == [] and threads == []
+    assert sent == [("page-1", "")] * 3
 
 
 def test_failed_need_human_move_does_not_notify(monkeypatch):
