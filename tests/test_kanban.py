@@ -2586,13 +2586,26 @@ def test_notify_failure_never_reaches_move_card(monkeypatch):
 
 def test_notify_does_not_block_move_card(monkeypatch):
     import threading
-    gate = threading.Event()
-    monkeypatch.setattr(cards_mod.apmt, "notify_card_moved",
-                        lambda page_id, run_id="": gate.wait(10))
+    started, release = threading.Event(), threading.Event()
+
+    def _slow(page_id, run_id=""):
+        started.set()
+        release.wait(10)
+    monkeypatch.setattr(cards_mod.apmt, "notify_card_moved", _slow)
     board, _ = _board({("GET", f"/databases/{DB_ID}"): {"properties": SCHEMA}})
-    result = board.move_card("page-1", "need_human", "blocked on a decision")
-    assert result["ok"] is True  # returned while the notify is still parked
-    gate.set()
+    result = {}
+    mover = threading.Thread(
+        target=lambda: result.update(board.move_card("page-1", "need_human", "blocked")))
+    try:
+        mover.start()
+        mover.join(timeout=3)
+        # move_card returned while the notifier is still parked, not after it.
+        assert not mover.is_alive(), "move_card waited for the notifier"
+        assert started.wait(timeout=3), "notifier never started"
+        assert result.get("ok") is True
+    finally:
+        release.set()
+        mover.join(timeout=5)
 
 
 def test_set_blocker_notifies_once(monkeypatch):
