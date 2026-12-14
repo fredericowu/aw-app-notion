@@ -111,6 +111,23 @@ def _tracked_mutation(fn):
     return wrapped
 
 
+def _notify_need_human(page_id: str, run_id: str) -> threading.Thread | None:
+    """Detached best-effort HITL hint (card 4365bf3b): never raises into, blocks
+    or delays ``move_card``. Sends only the card id and the trusted run id."""
+    def _run() -> None:
+        try:
+            apmt.notify_card_moved(page_id, run_id)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("hitl card-moved notify failed for %s: %s", page_id, exc)
+    try:
+        t = threading.Thread(target=_run, name="hitl-card-moved", daemon=True)
+        t.start()
+        return t
+    except Exception as exc:  # noqa: BLE001
+        log.warning("hitl card-moved notify not started for %s: %s", page_id, exc)
+        return None
+
+
 def _today() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
@@ -929,6 +946,8 @@ class KanbanBoard:
 
         self.client.patch_page(
             page_id, {prop_name: build_property_payload(prop_type, notion_status)})
+        if notion_status == self.config.notion_status("need_human"):
+            _notify_need_human(page_id, current_run_id())
         return {"ok": True, "page_id": page_id, "status": notion_status,
                 "comment_posted": commented,
                 "note": "Status updated in Notion. Dispatching an agent run on 'ready' is "

@@ -2519,3 +2519,108 @@ def test_list_cards_repo_filter_missing_or_incompatible_column_is_explicit():
         out = board.list_cards(repo="aw-app-notion")
         assert out["cards"] == [] and needle in out["warning"]
         assert not [c for c in client.calls if c[0] == "POST"]
+
+
+# ── HITL card-moved hint (card 4365bf3b) ────────────────────────────────
+
+def _capture_notify(monkeypatch):
+    sent, threads = [], []
+    real = cards_mod._notify_need_human
+
+    def _spy(page_id, run_id):
+        t = real(page_id, run_id)
+        threads.append(t)
+        return t
+    monkeypatch.setattr(cards_mod, "_notify_need_human", _spy)
+    monkeypatch.setattr(cards_mod.apmt, "notify_card_moved",
+                        lambda page_id, run_id="": sent.append((page_id, run_id)) or {"ok": True})
+    return sent, threads
+
+
+def _join(threads):
+    for t in threads:
+        if t is not None:
+            t.join(timeout=5)
+
+
+def test_move_to_need_human_notifies_with_page_and_run_id_only(monkeypatch):
+    sent, threads = _capture_notify(monkeypatch)
+    board, _ = _board({("GET", f"/databases/{DB_ID}"): {"properties": SCHEMA}})
+    from notion_app.kanban.provenance import caller_run
+    with caller_run("run-abc"):
+        result = board.move_card("page-1", "need_human", "blocked on a decision")
+    _join(threads)
+    assert result["ok"] is True
+    assert sent == [("page-1", "run-abc")]
+
+
+def test_move_to_other_statuses_does_not_notify(monkeypatch):
+    sent, threads = _capture_notify(monkeypatch)
+    board, _ = _board({("GET", f"/databases/{DB_ID}"): {"properties": SCHEMA}})
+    for status in ("in_progress", "done", "ready"):
+        assert board.move_card("page-1", status)["ok"] is True
+    _join(threads)
+    assert sent == [] and threads == []
+
+
+def test_failed_need_human_move_does_not_notify(monkeypatch):
+    sent, threads = _capture_notify(monkeypatch)
+    board, _ = _board()
+    assert board.move_card("page-1", "need_human")["ok"] is False  # no comment
+    assert sent == [] and threads == []
+
+
+def test_notify_failure_never_reaches_move_card(monkeypatch):
+    def _boom(page_id, run_id=""):
+        raise RuntimeError("relay exploded")
+    monkeypatch.setattr(cards_mod.apmt, "notify_card_moved", _boom)
+    threads = []
+    real = cards_mod._notify_need_human
+    monkeypatch.setattr(cards_mod, "_notify_need_human",
+                        lambda p, r: threads.append(real(p, r)) or threads[-1])
+    board, _ = _board({("GET", f"/databases/{DB_ID}"): {"properties": SCHEMA}})
+    result = board.move_card("page-1", "need_human", "blocked on a decision")
+    _join(threads)
+    assert result["ok"] is True
+
+
+def test_notify_does_not_block_move_card(monkeypatch):
+    import threading
+    started, release = threading.Event(), threading.Event()
+
+    def _slow(page_id, run_id=""):
+        started.set()
+        release.wait(10)
+    monkeypatch.setattr(cards_mod.apmt, "notify_card_moved", _slow)
+    board, _ = _board({("GET", f"/databases/{DB_ID}"): {"properties": SCHEMA}})
+    result = {}
+    mover = threading.Thread(
+        target=lambda: result.update(board.move_card("page-1", "need_human", "blocked")))
+    try:
+        mover.start()
+        mover.join(timeout=3)
+        # move_card returned while the notifier is still parked, not after it.
+        assert not mover.is_alive(), "move_card waited for the notifier"
+        assert started.wait(timeout=3), "notifier never started"
+        assert result.get("ok") is True
+    finally:
+        release.set()
+        mover.join(timeout=5)
+
+
+def test_set_blocker_notifies_once(monkeypatch):
+    sent, threads = _capture_notify(monkeypatch)
+    board, _ = _board({("GET", f"/databases/{DB_ID}"): {"properties": SCHEMA}})
+    board.set_blocker("page-1", "stuck")
+    _join(threads)
+    assert sent == [("page-1", "")]
+
+
+def test_apmt_notify_card_moved_posts_only_page_and_run_id(monkeypatch):
+    from notion_app import apmt
+    seen = []
+    monkeypatch.setattr(apmt, "_call", lambda m, p, b=None: seen.append((m, p, b)) or {"ok": True})
+    apmt.notify_card_moved("p1", "r1")
+    apmt.notify_card_moved("p2")
+    assert seen == [("POST", "/hitl/card-moved", {"page_id": "p1", "run_id": "r1"}),
+                    ("POST", "/hitl/card-moved", {"page_id": "p2"})]
