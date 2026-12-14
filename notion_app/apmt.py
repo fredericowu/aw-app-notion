@@ -162,6 +162,17 @@ def send_sysadmin_report(title: str, text: str) -> dict:
     return _call("POST", "/telegram-report", {"title": title, "text": text})
 
 
+def notify_card_moved(page_id: str, run_id: str = "") -> dict:
+    """Tell the runners relay ``POST /hitl/card-moved`` that a card entered
+    Need Human (card 4365bf3b). Only the card id and the trusted caller run id
+    are sent, never a status or text: AP-MT re-reads the card from Notion. Inert
+    until AP-MT's ``hq_card_move_hint`` is on (the relay answers ``disabled``)."""
+    body = {"page_id": page_id}
+    if run_id:
+        body["run_id"] = run_id
+    return _call("POST", "/hitl/card-moved", body)
+
+
 def push_token(token: str, config: dict | None = None) -> dict:
     """Push the token and, when given, the Kanban board config
     (``{"kanban_database_id": ..., "kanban_statuses": {...}}`` — see
