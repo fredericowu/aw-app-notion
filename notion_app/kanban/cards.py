@@ -112,7 +112,7 @@ def _tracked_mutation(fn):
 
 
 def _notify_need_human(page_id: str, run_id: str) -> threading.Thread | None:
-    """Detached best-effort HITL hint (card 4365bf3b): never raises into, blocks
+    """Detached best-effort HITL hint on every card move (card 4365bf3b): never raises into, blocks
     or delays ``move_card``. Sends only the card id and the trusted run id."""
     def _run() -> None:
         try:
@@ -946,8 +946,9 @@ class KanbanBoard:
 
         self.client.patch_page(
             page_id, {prop_name: build_property_payload(prop_type, notion_status)})
-        if notion_status == self.config.notion_status("need_human"):
-            _notify_need_human(page_id, current_run_id())
+        # Every move, not only Need Human: AP-MT re-reads the card and releases a
+        # stale escalation when the card left Need Human (card 4365bf3b).
+        _notify_need_human(page_id, current_run_id())
         return {"ok": True, "page_id": page_id, "status": notion_status,
                 "comment_posted": commented,
                 "note": "Status updated in Notion. Dispatching an agent run on 'ready' is "

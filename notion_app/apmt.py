@@ -163,8 +163,8 @@ def send_sysadmin_report(title: str, text: str) -> dict:
 
 
 def notify_card_moved(page_id: str, run_id: str = "") -> dict:
-    """Tell the runners relay ``POST /hitl/card-moved`` that a card entered
-    Need Human (card 4365bf3b). Only the card id and the trusted caller run id
+    """Tell the runners relay ``POST /hitl/card-moved`` that a card was moved
+    (any status; card 4365bf3b). Only the card id and the trusted caller run id
     are sent, never a status or text: AP-MT re-reads the card from Notion. Inert
     until AP-MT's ``hq_card_move_hint`` is on (the relay answers ``disabled``)."""
     body = {"page_id": page_id}
